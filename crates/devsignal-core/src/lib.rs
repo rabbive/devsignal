@@ -603,9 +603,30 @@ impl Config {
     pub fn load_from_path(path: &Path) -> Result<Self> {
         let raw = std::fs::read_to_string(path)
             .with_context(|| format!("read config {}", path.display()))?;
-        let cfg: Config = toml::from_str(&raw).context("parse config TOML")?;
+        let mut cfg: Config = toml::from_str(&raw).context("parse config TOML")?;
+        cfg.merge_preset_exclusions();
         cfg.validate()?;
         Ok(cfg)
+    }
+
+    /// A config written before `exclude_argv_substrings` existed loads it as empty, so an upgraded
+    /// `claude_code` rule would keep matching Claude Desktop. Fold each preset's exclusions into the
+    /// agent with the same id. A config-edit subcommand that rewrites the file then persists them.
+    fn merge_preset_exclusions(&mut self) {
+        for preset in agent_presets() {
+            for agent in self.agents.iter_mut().filter(|a| a.id == preset.id) {
+                for exclude in &preset.exclude_argv_substrings {
+                    let known = agent
+                        .exclude_argv_substrings
+                        .iter()
+                        .chain(&agent.argv_substrings)
+                        .any(|s| s.eq_ignore_ascii_case(exclude));
+                    if !known {
+                        agent.exclude_argv_substrings.push(exclude.clone());
+                    }
+                }
+            }
+        }
     }
 
     pub fn default_path() -> std::path::PathBuf {
@@ -1260,6 +1281,9 @@ pub fn process_matches_rule(name: &str, cmd: &[impl AsRef<OsStr>], rule: &AgentR
     });
     if !name_hit && !argv0_hit {
         return false;
+    }
+    if rule.argv_substrings.is_empty() && rule.exclude_argv_substrings.is_empty() {
+        return true;
     }
     let joined = cmd
         .iter()
@@ -2771,6 +2795,43 @@ mod tests {
             ],
             &rule
         ));
+    }
+
+    #[test]
+    fn upgraded_claude_code_config_still_excludes_claude_desktop() {
+        // A pre-exclusion config: the `claude_code` rule has no `exclude_argv_substrings` key.
+        let path = std::env::temp_dir().join(format!(
+            "devsignal-upgrade-{}-{:?}.toml",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        std::fs::write(
+            &path,
+            "[discord]\nclient_id = \"123\"\n\n\
+             [[agents]]\nid = \"claude_code\"\nprocess_names = [\"claude\"]\n",
+        )
+        .unwrap();
+        let cfg = Config::load_from_path(&path);
+        std::fs::remove_file(&path).ok();
+        let rule = &cfg.expect("legacy config loads").agents[0];
+        assert!(!process_matches_rule(
+            "Claude",
+            &[OsStr::new("/Applications/Claude.app/Contents/MacOS/Claude")],
+            rule
+        ));
+        assert!(process_matches_rule(
+            "claude",
+            &[OsStr::new("/opt/homebrew/bin/claude")],
+            rule
+        ));
+    }
+
+    #[test]
+    fn preset_exclusions_merge_without_duplicating() {
+        let mut cfg = valid_config();
+        cfg.agents[0].exclude_argv_substrings = vec!["/applications/claude.app/".into()];
+        cfg.merge_preset_exclusions();
+        assert_eq!(cfg.agents[0].exclude_argv_substrings.len(), 1);
     }
 
     #[test]

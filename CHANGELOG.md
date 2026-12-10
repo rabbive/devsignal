@@ -9,6 +9,7 @@ All notable changes to devsignal. Format loosely follows
 
 - Agent rules can exclude command-line substrings, preventing Claude Desktop from being detected as
   Claude Code and preventing Cline's background hub daemon from keeping a false presence alive.
+  Existing configs pick up the preset exclusions at load time, so upgrading needs no config edit.
 
 ## [0.4.0] - 2026-07-28
 
