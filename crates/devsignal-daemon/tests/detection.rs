@@ -15,26 +15,30 @@ const SET_MARKER: &str = "presence:set";
 /// Generous: each step needs at least one poll tick, and CI runners are slow.
 const STEP_TIMEOUT: Duration = Duration::from_secs(25);
 
-/// A process whose `argv[0]` basename devsignal will match: a **symlink** to `sleep` under a chosen
-/// filename. Exec'ing through it runs the real `/bin/sleep` vnode while `argv[0]` stays the symlink
-/// path, so the matcher's argv[0] branch — the same one that catches wrapped CLIs like
-/// `node .../codex` — is what identifies it.
+/// A process whose `argv[0]` basename devsignal will match: a **symlink** to `/bin/sh` under a chosen
+/// filename. Exec'ing through it runs the real shell while `argv[0]` stays the symlink path, so the
+/// matcher's argv[0] branch — the same one that catches wrapped CLIs like `node .../codex` — is what
+/// identifies it.
 ///
 /// This used to `fs::copy` the binary so the process *name* matched too. That cannot work on Apple
-/// Silicon: `/bin/sleep` is `arm64e`, and a copy of an Apple platform binary loses its platform trust
-/// outside its SIP-protected location, so the kernel SIGKILLs it on exec (`exit 137`) and no agent
-/// process ever exists to detect. The name is truncated to 16 chars by the kernel anyway, which
-/// `devsignal-test-agent` exceeds.
-fn fake_agent_binary(dir: &std::path::Path) -> std::path::PathBuf {
-    let sleep = ["/bin/sleep", "/usr/bin/sleep"]
-        .into_iter()
-        .map(std::path::PathBuf::from)
-        .find(|p| p.exists())
-        .expect("a sleep binary must exist");
+/// Silicon: a copy of an Apple platform binary loses its platform trust outside its SIP-protected
+/// location, so the kernel SIGKILLs it on exec (`exit 137`). The name is truncated to 16 chars by the
+/// kernel anyway, which `devsignal-test-agent` exceeds.
+///
+/// It also used to symlink `sleep`. Ubuntu 26.04 ships uutils coreutils, a multicall binary that
+/// picks the utility from `argv[0]`, so `devsignal-test-agent 600` exited at once and was never seen.
+/// A shell ignores `argv[0]`. The loop keeps the shell itself alive (a lone `sleep 600` would be
+/// exec'd in its place by dash) and leaves at most a 1s orphan when the test kills it.
+fn spawn_fake_agent(dir: &std::path::Path) -> Child {
     let dst = dir.join("devsignal-test-agent");
     #[cfg(unix)]
-    std::os::unix::fs::symlink(&sleep, &dst).expect("symlink sleep");
-    dst
+    std::os::unix::fs::symlink("/bin/sh", &dst).expect("symlink sh");
+    Command::new(&dst)
+        .args(["-c", "while :; do sleep 1; done"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn fake agent")
 }
 
 fn write_config(dir: &std::path::Path) -> std::path::PathBuf {
@@ -94,7 +98,6 @@ fn wait_for_details(rx: &mpsc::Receiver<String>, needle: &str, timeout: Duration
 fn an_agent_is_detected_when_it_starts_and_released_when_it_exits() {
     let dir = tempfile::tempdir().expect("tempdir");
     let config = write_config(dir.path());
-    let agent_bin = fake_agent_binary(dir.path());
 
     let (mut watch, rx) = spawn_watch(&config);
 
@@ -105,12 +108,7 @@ fn an_agent_is_detected_when_it_starts_and_released_when_it_exits() {
     );
 
     // 2. Start the agent; devsignal should pick it up.
-    let mut agent = Command::new(&agent_bin)
-        .arg("600")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn fake agent");
+    let mut agent = spawn_fake_agent(dir.path());
 
     let detected = wait_for_details(&rx, "Test Agent", STEP_TIMEOUT);
     if !detected {
