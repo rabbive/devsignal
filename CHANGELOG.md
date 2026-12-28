@@ -5,13 +5,7 @@ All notable changes to devsignal. Format loosely follows
 
 ## [Unreleased]
 
-### Fixed
-
-- Agent rules can exclude command-line substrings, preventing Claude Desktop from being detected as
-  Claude Code and preventing Cline's background hub daemon from keeping a false presence alive.
-  Existing configs pick up the preset exclusions at load time, so upgrading needs no config edit.
-
-## [0.4.0] - 2026-07-28
+## [0.4.0] - 2026-12-28
 
 The presence-layout and art work had been sitting on `main` unreleased since 0.3.0. Shipping it turned
 up one more instance of the failure mode 0.3.0 was mostly about: the daemon staying alive while
@@ -62,6 +56,9 @@ silently no longer doing its job.
   `launchctl` block, installing the new binary while the old one kept running until next login, with
   nothing saying so.
 - Download failures get a retry and a message naming the release page instead of a bare `curl` error.
+- Agent rules can exclude command-line substrings, preventing Claude Desktop from being detected as
+  Claude Code and preventing Cline's background hub daemon from keeping a false presence alive.
+  Existing configs pick up the preset exclusions at load time, so upgrading needs no config edit.
 
 ### Added
 
@@ -134,6 +131,7 @@ silently no longer doing its job.
 - `build_presence_view` takes a `PresenceInputs` struct, and the hidden-host fallback text (`Working`)
   moved from the daemon into core with the rest of the line rendering.
 - `PresenceView.details` / `.state` are now `Option<String>`, joined by a new `.name`.
+
 ## [0.3.0] - 2026-07-25
 
 First release since 0.2.0 (2026-04-19). Three features had been sitting on `main` unreleased for
