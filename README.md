@@ -4,8 +4,8 @@ Unified **Discord Rich Presence** for AI coding CLIs on **macOS**. One daemon, o
 connection: it detects which agent-style tool is running and shows the **frontmost host app**
 (Cursor, VS Code, JetBrains, terminals, etc.).
 
-Ships confirmed presets for **Claude Code**, **Codex**, and **OpenCode**. Ten more — Gemini CLI,
-Amp, Cursor Agent, Copilot CLI, Aider, Crush, Qwen Code, Droid, Cline, Goose — are documented as
+Ships confirmed presets for **Claude Code**, **Codex**, **OpenCode**, and **Cursor Agent**. Nine more —
+Gemini CLI, Amp, Copilot CLI, Aider, Crush, Qwen Code, Droid, Cline, Goose — are documented as
 opt-in snippets in [docs/community-presets.md](docs/community-presets.md), because their process
 names have not been verified on a real machine and a preset that silently never matches is worse than
 no preset. `devsignal detect --unmatched` tells you what your machine actually reports.
@@ -118,7 +118,7 @@ devsignal agents add --id gemini_cli --label "Gemini CLI" --process-name gemini 
 devsignal detect                  # confirm it is found and wins
 ```
 
-[docs/community-presets.md](docs/community-presets.md) has ready-made snippets for ten common CLIs,
+[docs/community-presets.md](docs/community-presets.md) has ready-made snippets for nine common CLIs,
 plus the collision caveats for short names like `amp`, `crush`, and `goose`. If you confirm one,
 please open an issue with the `detect` output so it can ship as a default.
 
@@ -145,7 +145,7 @@ Or from a clone, optionally pinning a version:
 ```bash
 # Optional: override repo (default is rabbive/devsignal)
 # export DEVSIGNAL_GITHUB_REPO="yourfork/devsignal"
-./packaging/macos/install.sh 0.3.0
+./packaging/macos/install.sh 0.4.0
 ```
 
 It downloads the release tarball, **verifies it against the published `SHA256SUMS`**, installs to
